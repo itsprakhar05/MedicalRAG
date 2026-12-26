@@ -1,1 +1,33 @@
-# MedicalRAG
+﻿# Medical insurance RAG
+
+FastAPI application for per-user policy ingestion and question answering.
+
+### Multi-agent queries
+
+Send the same authenticated POST to `/query` with `policy_id` and `question`.
+After scoped retrieval and reranking, a Groq router selects a coverage or
+comparison specialist. Comparisons are limited to provisions of one active
+policy. A local check validates each quote and ID before a separate Groq
+reviewer evaluates the answer. The reviewer can veto but cannot rewrite it.
+Each role uses a fresh message history on the same model, with up to three
+Groq requests per query. Empty evidence, unsupported routes, invalid citations,
+failed reviews and Groq API errors produce an abstention. The API checks
+ownership and active status again before recording the final result.
+
+The default model is `llama-3.3-70b-versatile`. If unavailable, select a
+Groq model supporting JSON mode with `GROQ_MODEL=openai/gpt-oss-120b` in
+`.env` and restart the server. There is no automatic model switch.
+
+## Setup
+
+Use Python 3.12 and PostgreSQL 17 with pgvector 0.8 or newer installed on the server. Java is required for opendataloader-pdf. The database account must be permitted to create the vector extension and tables.
+
+1. Install dependencies: `.venv\Scripts\python -m pip install -r requirements.txt`.
+2. Set `DATABASE_URL`, `GROQ_API_KEY`, and a random `JWT_SECRET_KEY` (at least 32 characters) in `.env`.
+3. Apply `sql/01_init_schema.sql` to the configured database (for example, `psql "$env:DATABASE_URL" -f sql/01_init_schema.sql`).
+4. Start: `.venv\Scripts\python -m uvicorn src.api.main:app --reload` and visit `/docs`.
+5. Register, authorize with the bearer token, ingest a PDF with `policy_key`, and query using the returned `policy_id`.
+
+The first ingestion and query download the BGE embedding and reranking models. Run tests with `.venv\Scripts\python -m pytest`.
+
+Tables remain atomic in parent clauses; child chunks split large tables only between rows and repeat the header. Chunk sizes use an approximate token count, and very long rows or individual tables can exceed the target. PDF extraction retains structured JSON metadata including the bounding boxes produced by opendataloader. Model answers can be incorrect; quote checking confirms that citations exist and match text, but does not prove that an answer follows from the quotes.
