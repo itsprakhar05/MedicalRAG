@@ -1,0 +1,14 @@
+﻿fastapi
+uvicorn
+psycopg[binary,pool]
+pgvector
+PyJWT
+passlib[bcrypt]
+bcrypt<4.1
+python-dotenv
+python-multipart
+groq
+sentence-transformers
+opendataloader-pdf
+pytest
+httpx
