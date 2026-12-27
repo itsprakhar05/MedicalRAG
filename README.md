@@ -29,8 +29,13 @@ from that user's active version. Each upload still creates a new version.
 
 Uvicorn logs stage durations and the number of new unique chunks. The encoder
 uses half precision on CUDA when available and otherwise runs on CPU.
-The reranker runs on CPU to leave room for the encoder on a 4 GB GPU.
+The reranker uses CUDA half precision when available and scores up to 25
+clauses in batches of two. On GPU memory exhaustion it retries one at a
+time, then falls back to CPU. Uvicorn logs query embedding, SQL, reranking
+and Groq stage durations without recording question text in those timings.
 For local use, run one Uvicorn worker without reload to keep models in memory.
+Set `PRELOAD_MODELS=1` in the environment to load both models in the background
+on startup. Requests that need the models will wait until loading completes.
 
 ## Setup
 
