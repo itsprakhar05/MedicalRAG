@@ -10,9 +10,22 @@ from src.ingestion.chunker import chunk_markdown
 from time import perf_counter
 from src.ingestion.indexer import log, prepare_vectors, write_version
 from src.retrieval.search import search, rerank
-from src.generation.pipeline import generate
+from src.generation.pipeline import generate, GenerationUnavailable
 
-app = FastAPI(title='Medical Insurance RAG')
+from contextlib import asynccontextmanager
+from threading import Thread
+import os
+from src.retrieval.models import warm_models
+
+
+@asynccontextmanager
+async def lifespan(app):
+    if os.getenv('PRELOAD_MODELS') == '1':
+        Thread(target=warm_models, name='model-warmup', daemon=True).start()
+    yield
+
+
+app = FastAPI(title='Medical Insurance RAG', lifespan=lifespan)
 
 class Credentials(BaseModel):
     username: str = Field(min_length=3, max_length=100)
@@ -86,7 +99,10 @@ def query(body: Question, user=Depends(current_user)):
             candidates = search(conn, user['id'], body.policy_id, body.question)
 
     # Release the connection during reranking and remote agent calls.
-    result = generate(body.question, rerank(body.question, candidates))
+    try:
+        result = generate(body.question, rerank(body.question, candidates))
+    except GenerationUnavailable:
+        raise HTTPException(503, 'Answer service unavailable. Please retry later.')
     with get_pool().connection() as conn:
         with conn.transaction():
             active = conn.execute(

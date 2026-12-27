@@ -1,33 +1,47 @@
+import logging
+
 from groq import APIError, Groq
 
+from src.config import model_settings
 from src.generation import prompts
 from src.generation.generator import ask
 from src.generation.verifier import ABSTENTION, verify
 
 
+class GenerationUnavailable(RuntimeError):
+    pass
+
+
+log = logging.getLogger('uvicorn.error')
+
+
+def abstain(reason):
+    log.info("query abstained reason=%s", reason)
+    return {**ABSTENTION, 'citations': []}
+
+
 def generate(question, clauses):
     if not clauses:
-        return ABSTENTION.copy()
+        return abstain('no_retrieved_clauses')
     sources = [
         dict(id=str(row['id']), breadcrumb=row['breadcrumb'], text=row['content'])
         for row in clauses
     ]
     try:
-        with Groq(timeout=30, max_retries=0) as client:
+        with Groq(timeout=model_settings().generation.timeout_seconds, max_retries=0) as client:
             route = ask(client, prompts.ROUTER, {'question': question}).get('route')
             if not isinstance(route, str) or route not in prompts.SPECIALISTS:
-                return ABSTENTION.copy()
+                return abstain('unsupported_or_invalid_route')
 
             evidence = {'question': question, 'clauses': sources}
             role = prompts.SPECIALISTS[route] + '\n' + prompts.DRAFT
             draft = verify(ask(client, role, evidence), clauses)
             if draft['abstained']:
-                return draft
+                return abstain('missing_or_invalid_citations')
 
             review = ask(client, prompts.REVIEW, {**evidence, 'route': route, 'draft': draft})
             if review == {'approved': True} and review['approved'] is True:
                 return draft
-    except APIError:
-        # Never return an unreviewed answer when a provider call fails.
-        return ABSTENTION.copy()
-    return ABSTENTION.copy()
+    except APIError as exc:
+        raise GenerationUnavailable("Answer service unavailable") from exc
+    return abstain('review_rejected_or_invalid')
