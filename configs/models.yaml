@@ -1,0 +1,9 @@
+embedding:
+  name: BAAI/bge-large-en-v1.5
+reranking:
+  name: BAAI/bge-reranker-v2-m3
+  limit: 6
+  min_score: 0.25
+generation:
+  model: llama-3.3-70b-versatile
+  timeout_seconds: 30
