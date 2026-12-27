@@ -1,0 +1,7 @@
+clause_tags:
+  definitions: [definition, definitions, means, refers to]
+  coverage: [benefits, coverage, covered, hospitalization, hospitalisation]
+  exclusions: [exclusions, excluded, not covered, does not cover]
+  waiting_periods: [waiting period, waiting periods, pre existing disease]
+  limits: [sub limit, sublimit, room rent, co payment, deductible, sum insured]
+  claims: [claims procedure, claim form, pre authorization, reimbursement, cashless]

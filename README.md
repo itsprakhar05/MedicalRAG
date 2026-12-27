@@ -11,12 +11,26 @@ policy. A local check validates each quote and ID before a separate Groq
 reviewer evaluates the answer. The reviewer can veto but cannot rewrite it.
 Each role uses a fresh message history on the same model, with up to three
 Groq requests per query. Empty evidence, unsupported routes, invalid citations,
-failed reviews and Groq API errors produce an abstention. The API checks
+and failed reviews produce an abstention. Groq API errors return HTTP 503.
+The API checks
 ownership and active status again before recording the final result.
 
 The default model is `llama-3.3-70b-versatile`. If unavailable, select a
 Groq model supporting JSON mode with `GROQ_MODEL=openai/gpt-oss-120b` in
 `.env` and restart the server. There is no automatic model switch.
+
+`configs/models.yaml` sets the model defaults, rerank cutoff, and Groq
+timeout. The embedding model is fixed to match the stored 1024-dimensional
+vectors and the query prefix.
+
+## Clause metadata filters
+
+New ingestions store heuristic tags on parent clauses using the configured
+phrases in `configs/policy_schemas.yaml`. Send an optional `clause_tags` array
+with `policy_id` and `question` in `POST /query`. Both retrieval branches
+require every supplied tag, and the API returns 422 for unknown tags. Leave
+the array empty for normal retrieval. Reingest older PDFs to enable tag
+filters on their clauses, then use the policy ID returned by ingestion.
 
 ## Ingestion performance
 

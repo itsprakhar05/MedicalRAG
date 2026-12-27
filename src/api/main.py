@@ -1,6 +1,6 @@
 ﻿import json
 from fastapi import FastAPI, Depends, HTTPException, UploadFile, File, Form
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from psycopg.errors import UniqueViolation
 from psycopg.types.json import Jsonb
 from src.auth.security import pwd, issue_token, current_user
@@ -10,6 +10,7 @@ from src.ingestion.chunker import chunk_markdown
 from time import perf_counter
 from src.ingestion.indexer import log, prepare_vectors, write_version
 from src.retrieval.search import search, rerank
+from src.retrieval.filters import validate_clause_tags
 from src.generation.pipeline import generate, GenerationUnavailable
 
 from contextlib import asynccontextmanager
@@ -34,6 +35,12 @@ class Credentials(BaseModel):
 class Question(BaseModel):
     policy_id: int
     question: str = Field(min_length=1, max_length=4000)
+    clause_tags: list[str] = Field(default_factory=list, max_length=20)
+
+    @field_validator('clause_tags')
+    @classmethod
+    def known_tags(cls, tags):
+        return validate_clause_tags(tags)
 
 def token(user_id):
     return {'access_token': issue_token(user_id), 'token_type': 'bearer'}
@@ -96,7 +103,7 @@ def query(body: Question, user=Depends(current_user)):
         with conn.transaction():
             policy = conn.execute('SELECT id FROM policies WHERE id=%s AND user_id=%s AND is_active=TRUE', (body.policy_id,user['id'])).fetchone()
             if not policy: raise HTTPException(404, 'Policy not found')
-            candidates = search(conn, user['id'], body.policy_id, body.question)
+            candidates = search(conn, user['id'], body.policy_id, body.question, body.clause_tags)
 
     # Release the connection during reranking and remote agent calls.
     try:

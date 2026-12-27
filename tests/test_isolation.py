@@ -36,7 +36,9 @@ def test_user_b_cannot_query_user_a_policy(monkeypatch):
     monkeypatch.setattr(api, 'search', forbidden)
     monkeypatch.setattr(api, 'generate', forbidden)
     with TestClient(app) as client:
-        response = client.post('/query', json={'policy_id':101,'question':'What is covered?'}, headers={'Authorization':'Bearer '+issue_token(2)})
+        response = client.post('/query', json={
+            'policy_id': 101, 'question': 'What is covered?', 'clause_tags': ['coverage'],
+        }, headers={'Authorization':'Bearer '+issue_token(2)})
         assert response.status_code == 404
         assert client.post('/query', json={'policy_id':101,'question':'What is covered?'}).status_code == 401
         assert client.post('/ingest', data={'policy_key':'x'}).status_code == 401

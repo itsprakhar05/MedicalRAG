@@ -3,6 +3,7 @@ import logging
 from psycopg.types.json import Jsonb
 
 from src.db.connection import get_pool
+from src.ingestion.metadata_tagger import tag_clause
 from src.retrieval.models import EMBEDDING_MODEL, encode_chunks, vector
 
 log = logging.getLogger("uvicorn.error")
@@ -34,9 +35,12 @@ def write_version(conn, user_id, key, version, metadata, clauses, vectors):
     """, (user_id, key, version, Jsonb(metadata), EMBEDDING_MODEL)).fetchone()['id']
     with conn.cursor() as cur:
         cur.executemany("""
-            INSERT INTO parent_clauses(user_id,policy_id,breadcrumb,content)
-            VALUES (%s,%s,%s,%s) RETURNING id
-        """, [(user_id, policy_id, c.breadcrumb, c.text) for c in clauses], returning=True)
+            INSERT INTO parent_clauses(user_id,policy_id,breadcrumb,content,metadata)
+            VALUES (%s,%s,%s,%s,%s) RETURNING id
+        """, [
+            (user_id, policy_id, c.breadcrumb, c.text, Jsonb(tag_clause(c.breadcrumb, c.text)))
+            for c in clauses
+        ], returning=True)
         ids = [cur.fetchone()['id']]
         while cur.nextset():
             ids.append(cur.fetchone()['id'])
