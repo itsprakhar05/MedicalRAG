@@ -20,7 +20,7 @@ WITH lexical AS (
  SELECT parent_id, 1.0/(60+min(rank)) AS score FROM semantic GROUP BY parent_id
  ) ranks GROUP BY parent_id
 )
-SELECT pc.id,pc.content,pc.breadcrumb,pc.metadata,f.score FROM fused f
+SELECT pc.id,pc.content,pc.breadcrumb,f.score FROM fused f
 JOIN parent_clauses pc ON pc.id=f.parent_id
 JOIN policies p ON p.id=pc.policy_id AND p.user_id=pc.user_id
 WHERE pc.user_id=%(user_id)s AND pc.policy_id=%(policy_id)s AND pc.is_active AND p.is_active

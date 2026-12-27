@@ -7,7 +7,8 @@ from src.auth.security import pwd, issue_token, current_user
 from src.db.connection import get_pool
 from src.ingestion.parser import parse_pdf
 from src.ingestion.chunker import chunk_markdown
-from src.retrieval.models import embedder, vector
+from time import perf_counter
+from src.ingestion.indexer import log, prepare_vectors, write_version
 from src.retrieval.search import search, rerank
 from src.generation.pipeline import generate
 
@@ -48,13 +49,20 @@ def ingest(policy_key: str = Form(min_length=1, max_length=200), file: UploadFil
     if len(data)>30*1024*1024: raise HTTPException(413, 'PDF exceeds 30 MB')
     if not data.startswith(b'%PDF-'): raise HTTPException(400, 'Expected a PDF file')
     try:
+        start = perf_counter()
         markdown, metadata = parse_pdf(data)
+        parsed = perf_counter()
+        log.info("ingest parse=%.2fs", parsed-start)
         clauses = chunk_markdown(markdown)
         if not clauses: raise ValueError('No extractable text found')
         children = [x for clause in clauses for x in clause.children]
-        embeddings = embedder().encode(children, normalize_embeddings=True, batch_size=16)
+        chunked = perf_counter()
+        log.info("ingest chunk=%.2fs", chunked-parsed)
     except Exception as exc:
-        raise HTTPException(422, 'PDF extraction or embedding failed') from exc
+        raise HTTPException(422, 'PDF extraction failed') from exc
+    vectors = prepare_vectors(user['id'], policy_key, children)
+    encoded = perf_counter()
+    log.info("ingest vector preparation=%.2fs", encoded-chunked)
     with get_pool().connection() as conn:
         with conn.transaction():
             # Serialize versions even when no previous policy exists.
@@ -63,14 +71,11 @@ def ingest(policy_key: str = Form(min_length=1, max_length=200), file: UploadFil
             conn.execute('UPDATE child_chunks SET is_active=FALSE WHERE user_id=%s AND policy_id IN (SELECT id FROM policies WHERE user_id=%s AND policy_key=%s AND is_active)', (user['id'],user['id'],policy_key))
             conn.execute('UPDATE parent_clauses SET is_active=FALSE WHERE user_id=%s AND policy_id IN (SELECT id FROM policies WHERE user_id=%s AND policy_key=%s AND is_active)', (user['id'],user['id'],policy_key))
             conn.execute('UPDATE policies SET is_active=FALSE WHERE user_id=%s AND policy_key=%s AND is_active', (user['id'],policy_key))
-            policy = conn.execute('INSERT INTO policies(user_id,policy_key,version) VALUES (%s,%s,%s) RETURNING id', (user['id'],policy_key,version)).fetchone()
-            index=0
-            for clause in clauses:
-                parent = conn.execute('INSERT INTO parent_clauses(user_id,policy_id,breadcrumb,content,metadata) VALUES (%s,%s,%s,%s,%s) RETURNING id', (user['id'],policy['id'],clause.breadcrumb,clause.text,Jsonb(metadata))).fetchone()
-                for child in clause.children:
-                    conn.execute('INSERT INTO child_chunks(user_id,policy_id,parent_id,content,embedding) VALUES (%s,%s,%s,%s,%s::halfvec)', (user['id'],policy['id'],parent['id'],child,vector(embeddings[index])))
-                    index += 1
-    return {'policy_id':policy['id'], 'policy_key':policy_key, 'version':version, 'clauses':len(clauses), 'chunks':len(children)}
+            policy_id = write_version(conn, user['id'], policy_key, version, metadata, clauses, vectors)
+    end = perf_counter()
+    log.info("ingest database=%.2fs total=%.2fs", end-encoded, end-start)
+    return {'policy_id': policy_id, 'policy_key': policy_key, 'version': version,
+            'clauses': len(clauses), 'chunks': len(children)}
 
 @app.post('/query')
 def query(body: Question, user=Depends(current_user)):

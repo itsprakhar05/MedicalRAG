@@ -18,6 +18,20 @@ The default model is `llama-3.3-70b-versatile`. If unavailable, select a
 Groq model supporting JSON mode with `GROQ_MODEL=openai/gpt-oss-120b` in
 `.env` and restart the server. There is no automatic model switch.
 
+## Ingestion performance
+
+Apply the schema again on existing installations to add the two policy columns.
+New versions store the full parser output once in `policies.pdf_metadata`.
+Earlier versions retain their clause metadata. Previously unlabelled embeddings
+are assumed to use the project's original BGE large English v1.5 model.
+Reusing the same policy key lets the application reuse exact matching chunks
+from that user's active version. Each upload still creates a new version.
+
+Uvicorn logs stage durations and the number of new unique chunks. The encoder
+uses half precision on CUDA when available and otherwise runs on CPU.
+The reranker runs on CPU to leave room for the encoder on a 4 GB GPU.
+For local use, run one Uvicorn worker without reload to keep models in memory.
+
 ## Setup
 
 Use Python 3.12 and PostgreSQL 17 with pgvector 0.8 or newer installed on the server. Java is required for opendataloader-pdf. The database account must be permitted to create the vector extension and tables.

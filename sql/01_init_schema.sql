@@ -2,6 +2,8 @@
 CREATE TABLE IF NOT EXISTS users (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, username text NOT NULL UNIQUE, password_hash text NOT NULL, is_active boolean NOT NULL DEFAULT true);
 CREATE TABLE IF NOT EXISTS policies (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, user_id bigint NOT NULL REFERENCES users(id), policy_key text NOT NULL, version integer NOT NULL, is_active boolean NOT NULL DEFAULT true, created_at timestamptz NOT NULL DEFAULT now(), UNIQUE(user_id,policy_key,version), UNIQUE(id,user_id));
 CREATE UNIQUE INDEX IF NOT EXISTS policies_active_key ON policies(user_id,policy_key) WHERE is_active;
+ALTER TABLE policies ADD COLUMN IF NOT EXISTS pdf_metadata jsonb;
+ALTER TABLE policies ADD COLUMN IF NOT EXISTS embedding_model text;
 CREATE TABLE IF NOT EXISTS parent_clauses (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, user_id bigint NOT NULL REFERENCES users(id), policy_id bigint NOT NULL, breadcrumb text NOT NULL, content text NOT NULL, metadata jsonb NOT NULL DEFAULT '{}', is_active boolean NOT NULL DEFAULT true, FOREIGN KEY(policy_id,user_id) REFERENCES policies(id,user_id), UNIQUE(id,user_id,policy_id));
 CREATE TABLE IF NOT EXISTS child_chunks (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, user_id bigint NOT NULL REFERENCES users(id), policy_id bigint NOT NULL, parent_id bigint NOT NULL, content text NOT NULL, embedding halfvec(1024) NOT NULL, tsv tsvector GENERATED ALWAYS AS (to_tsvector('english',content)) STORED, is_active boolean NOT NULL DEFAULT true, FOREIGN KEY(parent_id,user_id,policy_id) REFERENCES parent_clauses(id,user_id,policy_id));
 CREATE INDEX IF NOT EXISTS child_chunks_embedding_hnsw ON child_chunks USING hnsw (embedding halfvec_cosine_ops);
