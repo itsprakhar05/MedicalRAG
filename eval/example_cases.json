@@ -1,0 +1,14 @@
+[
+  {
+    "id": "icu-definition",
+    "question": "What are ICU charges?",
+    "abstained": false,
+    "quote_contains": ["ICU bed"],
+    "answer_contains": ["ICU bed"]
+  },
+  {
+    "id": "unsupported-question",
+    "question": "What will the weather be tomorrow?",
+    "abstained": true
+  }
+]

@@ -32,6 +32,23 @@ require every supplied tag, and the API returns 422 for unknown tags. Leave
 the array empty for normal retrieval. Reingest older PDFs to enable tag
 filters on their clauses, then use the policy ID returned by ingestion.
 
+## Evaluation
+
+Start the API and set `RAG_EVAL_TOKEN` in your shell to a bearer token for
+the account that owns the test policy. Use a dedicated test policy and
+adapt `eval/example_cases.json` to its wording. The example expects the ICU
+definition to mention ICU bed expenses.
+
+```powershell
+.venv\Scripts\python -m eval.run_eval --dataset eval/example_cases.json --policy-id 1 --output eval-report.json
+.venv\Scripts\python -m eval.regression_gate eval-report.json
+```
+
+The report records per-case outcomes and latency. The gate requires every
+case to pass by default. Pass `--baseline previous-report.json` to catch
+previously passing cases that now fail, or `--max-p95-ms` to enforce a
+latency budget. A failed gate exits with code 1.
+
 ## Ingestion performance
 
 Apply the schema again on existing installations to add the two policy columns.
