@@ -68,13 +68,18 @@ def score(case, response):
     return issues
 
 
-def run_cases(client, cases, policy_id):
+def run_cases(client, cases, policy_id=None, *, policy_number=None):
+    selector = {}
+    if policy_id is not None:
+        selector['policy_id'] = policy_id
+    if policy_number is not None:
+        selector['policy_number'] = policy_number
     results = []
     for case in cases:
         start = perf_counter()
         try:
             response = client.post('/query', json={
-                'policy_id': policy_id, 'question': case.question, 'clause_tags': case.clause_tags,
+                **selector, 'question': case.question, 'clause_tags': case.clause_tags,
             })
         except httpx.RequestError as exc:
             issues = [type(exc).__name__]
@@ -87,7 +92,9 @@ def run_cases(client, cases, policy_id):
 def main():
     parser = argparse.ArgumentParser(description='Evaluate an authenticated MedicalRAG API.')
     parser.add_argument('--dataset', type=Path, required=True)
-    parser.add_argument('--policy-id', type=int, required=True)
+    selector = parser.add_mutually_exclusive_group()
+    selector.add_argument('--policy-number')
+    selector.add_argument('--policy-id', type=int, help=argparse.SUPPRESS)
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--base-url', default='http://127.0.0.1:8000')
     args = parser.parse_args()
@@ -102,7 +109,7 @@ def main():
         parser.error('Dataset must contain at least one case and unique case IDs.')
 
     with httpx.Client(base_url=args.base_url, headers={'Authorization': f'Bearer {token}'}, timeout=120) as client:
-        report = run_cases(client, cases, args.policy_id)
+        report = run_cases(client, cases, args.policy_id, policy_number=args.policy_number)
     args.output.write_text(report.model_dump_json(indent=2) + '\n', encoding='utf-8')
     print(f'{report.pass_rate:.1%} passed, p95 {report.p95_ms:.0f} ms')
 

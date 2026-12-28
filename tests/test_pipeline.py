@@ -17,7 +17,7 @@ def test_rrf_sql_filters_and_deduplicates_parents():
     assert 'websearch_to_tsquery' in sql and '<=>' in sql
     assert 'group by parent_id' in sql and 'limit 25' in sql
     assert sql.count('where c.user_id=%(user_id)s') == 2
-    assert sql.count('and c.policy_id=%(policy_id)s') == 2
+    assert sql.count('(%(policy_id)s::bigint is null or c.policy_id=%(policy_id)s)') == 2
     assert sql.count('and c.is_active and p.is_active and pc.is_active') == 2
 
 def test_rerank_orders_and_filters(monkeypatch):

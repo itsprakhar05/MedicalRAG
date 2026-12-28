@@ -4,6 +4,8 @@ CREATE TABLE IF NOT EXISTS policies (id bigint GENERATED ALWAYS AS IDENTITY PRIM
 CREATE UNIQUE INDEX IF NOT EXISTS policies_active_key ON policies(user_id,policy_key) WHERE is_active;
 ALTER TABLE policies ADD COLUMN IF NOT EXISTS pdf_metadata jsonb;
 ALTER TABLE policies ADD COLUMN IF NOT EXISTS embedding_model text;
+ALTER TABLE policies ADD COLUMN IF NOT EXISTS policy_number text;
+CREATE INDEX IF NOT EXISTS policies_active_number ON policies(user_id,policy_number) WHERE is_active AND policy_number IS NOT NULL;
 CREATE TABLE IF NOT EXISTS parent_clauses (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, user_id bigint NOT NULL REFERENCES users(id), policy_id bigint NOT NULL, breadcrumb text NOT NULL, content text NOT NULL, metadata jsonb NOT NULL DEFAULT '{}', is_active boolean NOT NULL DEFAULT true, FOREIGN KEY(policy_id,user_id) REFERENCES policies(id,user_id), UNIQUE(id,user_id,policy_id));
 CREATE TABLE IF NOT EXISTS child_chunks (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, user_id bigint NOT NULL REFERENCES users(id), policy_id bigint NOT NULL, parent_id bigint NOT NULL, content text NOT NULL, embedding halfvec(1024) NOT NULL, tsv tsvector GENERATED ALWAYS AS (to_tsvector('english',content)) STORED, is_active boolean NOT NULL DEFAULT true, FOREIGN KEY(parent_id,user_id,policy_id) REFERENCES parent_clauses(id,user_id,policy_id));
 CREATE INDEX IF NOT EXISTS child_chunks_embedding_hnsw ON child_chunks USING hnsw (embedding halfvec_cosine_ops);

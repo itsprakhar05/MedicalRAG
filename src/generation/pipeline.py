@@ -23,10 +23,14 @@ def abstain(reason):
 def generate(question, clauses):
     if not clauses:
         return abstain('no_retrieved_clauses')
-    sources = [
-        dict(id=str(row['id']), breadcrumb=row['breadcrumb'], text=row['content'])
-        for row in clauses
-    ]
+    sources = []
+    policy_groups = {}
+    for row in clauses:
+        source = dict(id=str(row['id']), breadcrumb=row['breadcrumb'], text=row['content'])
+        if 'policy_id' in row:
+            source['policy_group'] = policy_groups.setdefault(row['policy_id'], len(policy_groups) + 1)
+            source['policy_number'] = row['policy_number']
+        sources.append(source)
     try:
         with Groq(timeout=model_settings().generation.timeout_seconds, max_retries=0) as client:
             route = ask(client, prompts.ROUTER, {'question': question}).get('route')

@@ -4,10 +4,11 @@ FastAPI application for per-user policy ingestion and question answering.
 
 ### Multi-agent queries
 
-Send the same authenticated POST to `/query` with `policy_id` and `question`.
+Send an authenticated POST to `/query` with `question`. Omit
+`policy_number` to search all your active policies. Include it to scope the
+search to the number printed in a particular PDF.
 After scoped retrieval and reranking, a Groq router selects a coverage or
-comparison specialist. Comparisons are limited to provisions of one active
-policy. A local check validates each quote and ID before a separate Groq
+comparison specialist. A local check validates each quote and ID before a separate Groq
 reviewer evaluates the answer. The reviewer can veto but cannot rewrite it.
 Each role uses a fresh message history on the same model, with up to three
 Groq requests per query. Empty evidence, unsupported routes, invalid citations,
@@ -27,10 +28,10 @@ vectors and the query prefix.
 
 New ingestions store heuristic tags on parent clauses using the configured
 phrases in `configs/policy_schemas.yaml`. Send an optional `clause_tags` array
-with `policy_id` and `question` in `POST /query`. Both retrieval branches
+with `question` in `POST /query`. Both retrieval branches
 require every supplied tag, and the API returns 422 for unknown tags. Leave
 the array empty for normal retrieval. Reingest older PDFs to enable tag
-filters on their clauses, then use the policy ID returned by ingestion.
+filters on their clauses.
 
 ## Evaluation
 
@@ -40,7 +41,7 @@ adapt `eval/example_cases.json` to its wording. The example expects the ICU
 definition to mention ICU bed expenses.
 
 ```powershell
-.venv\Scripts\python -m eval.run_eval --dataset eval/example_cases.json --policy-id 1 --output eval-report.json
+.venv\Scripts\python -m eval.run_eval --dataset eval/example_cases.json --policy-number POL-001 --output eval-report.json
 .venv\Scripts\python -m eval.regression_gate eval-report.json
 ```
 
@@ -76,7 +77,15 @@ Use Python 3.12 and PostgreSQL 17 with pgvector 0.8 or newer installed on the se
 2. Set `DATABASE_URL`, `GROQ_API_KEY`, and a random `JWT_SECRET_KEY` (at least 32 characters) in `.env`.
 3. Apply `sql/01_init_schema.sql` to the configured database (for example, `psql "$env:DATABASE_URL" -f sql/01_init_schema.sql`).
 4. Start: `.venv\Scripts\python -m uvicorn src.api.main:app --reload` and visit `/docs`.
-5. Register, authorize with the bearer token, ingest a PDF with `policy_key`, and query using the returned `policy_id`.
+5. Register, authorize with the bearer token, upload a PDF to `/ingest`, and ask a question at `/query`.
+
+Uploads return `policy_number` when the PDF contains one unambiguous
+labelled number. A missing or ambiguous number returns `null`, and the
+policy remains searchable without a number. New uploads default to versioning
+by extracted number, or by identical PDF content when no number is found.
+Supply the optional `policy_key` to keep a version history under a specific key.
+Reapply the database schema and reingest older PDFs with their original keys
+to populate numbers while retaining version history.
 
 The first ingestion and query download the BGE embedding and reranking models. Run tests with `.venv\Scripts\python -m pytest`.
 

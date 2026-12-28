@@ -10,14 +10,14 @@ WITH lexical AS (
  SELECT c.parent_id, row_number() OVER (ORDER BY ts_rank_cd(c.tsv, websearch_to_tsquery('english', %(query)s)) DESC, c.id) AS rank
  FROM child_chunks c JOIN policies p ON p.id=c.policy_id AND p.user_id=c.user_id
  JOIN parent_clauses pc ON pc.id=c.parent_id AND pc.user_id=c.user_id AND pc.policy_id=c.policy_id
- WHERE c.user_id=%(user_id)s AND c.policy_id=%(policy_id)s AND c.is_active AND p.is_active AND pc.is_active AND c.tsv @@ websearch_to_tsquery('english', %(query)s)
+ WHERE c.user_id=%(user_id)s AND (%(policy_id)s::bigint IS NULL OR c.policy_id=%(policy_id)s) AND c.is_active AND p.is_active AND pc.is_active AND c.tsv @@ websearch_to_tsquery('english', %(query)s)
  AND (%(metadata)s::jsonb IS NULL OR pc.metadata @> %(metadata)s::jsonb)
  ORDER BY rank LIMIT 100
 ), semantic AS (
  SELECT c.parent_id, row_number() OVER (ORDER BY c.embedding <=> %(embedding)s::halfvec, c.id) AS rank
  FROM child_chunks c JOIN policies p ON p.id=c.policy_id AND p.user_id=c.user_id
  JOIN parent_clauses pc ON pc.id=c.parent_id AND pc.user_id=c.user_id AND pc.policy_id=c.policy_id
- WHERE c.user_id=%(user_id)s AND c.policy_id=%(policy_id)s AND c.is_active AND p.is_active AND pc.is_active
+ WHERE c.user_id=%(user_id)s AND (%(policy_id)s::bigint IS NULL OR c.policy_id=%(policy_id)s) AND c.is_active AND p.is_active AND pc.is_active
  AND (%(metadata)s::jsonb IS NULL OR pc.metadata @> %(metadata)s::jsonb)
  ORDER BY c.embedding <=> %(embedding)s::halfvec LIMIT 100
 ), fused AS (
@@ -27,10 +27,10 @@ WITH lexical AS (
  SELECT parent_id, 1.0/(60+min(rank)) AS score FROM semantic GROUP BY parent_id
  ) ranks GROUP BY parent_id
 )
-SELECT pc.id,pc.content,pc.breadcrumb,f.score FROM fused f
+SELECT pc.id,pc.policy_id,p.policy_number,pc.content,pc.breadcrumb,f.score FROM fused f
 JOIN parent_clauses pc ON pc.id=f.parent_id
 JOIN policies p ON p.id=pc.policy_id AND p.user_id=pc.user_id
-WHERE pc.user_id=%(user_id)s AND pc.policy_id=%(policy_id)s AND pc.is_active AND p.is_active
+WHERE pc.user_id=%(user_id)s AND (%(policy_id)s::bigint IS NULL OR pc.policy_id=%(policy_id)s) AND pc.is_active AND p.is_active
 ORDER BY f.score DESC, pc.id LIMIT 25
 """
 

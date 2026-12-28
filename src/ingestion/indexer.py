@@ -28,11 +28,11 @@ def prepare_vectors(user_id, policy_key, children):
     return vectors
 
 
-def write_version(conn, user_id, key, version, metadata, clauses, vectors):
+def write_version(conn, user_id, key, version, metadata, clauses, vectors, policy_number=None):
     policy_id = conn.execute("""
-        INSERT INTO policies(user_id,policy_key,version,pdf_metadata,embedding_model)
-        VALUES (%s,%s,%s,%s,%s) RETURNING id
-    """, (user_id, key, version, Jsonb(metadata), EMBEDDING_MODEL)).fetchone()['id']
+        INSERT INTO policies(user_id,policy_key,version,pdf_metadata,embedding_model,policy_number)
+        VALUES (%s,%s,%s,%s,%s,%s) RETURNING id
+    """, (user_id, key, version, Jsonb(metadata), EMBEDDING_MODEL, policy_number)).fetchone()['id']
     with conn.cursor() as cur:
         cur.executemany("""
             INSERT INTO parent_clauses(user_id,policy_id,breadcrumb,content,metadata)
