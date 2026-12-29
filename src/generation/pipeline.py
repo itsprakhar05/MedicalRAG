@@ -32,7 +32,7 @@ def generate(question, clauses):
             source['policy_number'] = row['policy_number']
         sources.append(source)
     try:
-        with Groq(timeout=model_settings().generation.timeout_seconds, max_retries=0) as client:
+        with Groq(timeout=model_settings().generation.timeout_seconds, max_retries=1) as client:
             route = ask(client, prompts.ROUTER, {'question': question}).get('route')
             if not isinstance(route, str) or route not in prompts.SPECIALISTS:
                 return abstain('unsupported_or_invalid_route')

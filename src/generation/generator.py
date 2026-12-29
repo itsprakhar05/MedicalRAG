@@ -15,10 +15,12 @@ def ask(client, role, payload):
     try:
         return _complete(client, role, payload)
     except APIError as exc:
-        logger.warning("Groq %s failed status=%s", stage, getattr(exc, 'status_code', None))
+        logger.warning("Groq %s failed type=%s status=%s", stage,
+                       type(exc).__name__, getattr(exc, 'status_code', None))
         raise
     finally:
         logger.info("query Groq %s=%.2fs", stage, perf_counter()-start)
+
 
 
 def _complete(client, role, payload):

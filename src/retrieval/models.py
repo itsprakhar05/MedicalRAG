@@ -58,6 +58,8 @@ class PolicyReranker(CrossEncoder):
 @lru_cache(maxsize=1)
 def reranker():
     model = load_cached(PolicyReranker, model_settings().reranking.name)
+
+    model.max_length = 512  # search.rerank windows long passages to cover all text
     # search.rerank applies sigmoid to the raw logits.
     model.activation_fn = torch.nn.Identity()
     if torch.cuda.is_available():

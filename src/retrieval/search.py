@@ -49,6 +49,40 @@ def search(conn, user_id, policy_id, query, clause_tags=()):
     log.info("query SQL=%.2fs candidates=%d", perf_counter()-encoded, len(rows))
     return rows
 
+def rerank_pairs(model, query, clauses):
+    """Cover all text with bounded, overlapping token windows.
+
+    Return the owning parent index alongside each pair so a match late in a
+    parent can select the complete parent for generation.
+    """
+    tokenizer = model.tokenizer
+    maximum = model.max_length or 512
+    special = tokenizer.num_special_tokens_to_add(pair=True)
+    query_size = min(128, (maximum - special) // 2)
+    if query_size < 1:
+        raise ValueError('Reranker input limit is too small')
+    query_tokens = tokenizer.encode(query, add_special_tokens=False)
+    questions = [query_tokens[i:i + query_size]
+                 for i in range(0, len(query_tokens), query_size)] or [[]]
+    pairs, owners = [], []
+    for owner, clause in enumerate(clauses):
+        tokens = tokenizer.encode(clause['breadcrumb'] + '\n' + clause['content'],
+                                  add_special_tokens=False)
+        for question in questions:
+            budget = maximum - special - len(question)
+            overlap = min(64, budget // 4)
+            start = 0
+            while True:
+                window = tokens[start:start + budget]
+                pairs.append((tokenizer.decode(question, skip_special_tokens=True),
+                              tokenizer.decode(window, skip_special_tokens=True)))
+                owners.append(owner)
+                if start + budget >= len(tokens):
+                    break
+                start += budget - overlap
+    return pairs, owners
+
+
 def rerank(query, clauses, limit=None, min_score=None):
     if not clauses: return []
     settings = model_settings().reranking
@@ -60,7 +94,12 @@ def rerank(query, clauses, limit=None, min_score=None):
         model = reranker()
         loaded = perf_counter()
         log.info("query reranker wait/load=%.2fs", loaded-start)
-        scores = model.predict([(query, c['breadcrumb'] + '\n' + c['content']) for c in clauses])
+        pairs, owners = rerank_pairs(model, query, clauses)
+        window_scores = model.predict(pairs)
+        scores = [float('-inf')] * len(clauses)
+        for owner, raw in zip(owners, window_scores, strict=True):
+            if math.isfinite(float(raw)):
+                scores[owner] = max(scores[owner], float(raw))
     log.info("query reranking=%.2fs", perf_counter()-loaded)
     ranked = []
     for c, raw in zip(clauses, scores):
@@ -68,4 +107,7 @@ def rerank(query, clauses, limit=None, min_score=None):
             continue
         score = 1 / (1 + math.exp(-max(-100.0, min(100.0, float(raw)))))
         if score >= min_score: ranked.append({**c, 'rerank_score': score})
-    return sorted(ranked, key=lambda x: x['rerank_score'], reverse=True)[:limit]
+    selected = sorted(ranked, key=lambda x: x['rerank_score'], reverse=True)[:limit]
+    log.info('query rerank candidates=%d windows=%d retained=%d cutoff=%.3f',
+             len(clauses), len(pairs), len(selected), min_score)
+    return selected
