@@ -4,6 +4,11 @@ FastAPI application for per-user policy ingestion and question answering.
 
 ### Multi-agent queries
 
+Answer generation is orchestrated by LangGraph. The graph in
+`src/generation/graph.py` runs preparation, routing, specialist drafting,
+citation validation, and independent review. Conditional edges end unsupported
+or unverified requests with an abstention. See [the graph walkthrough](docs/langgraph.md).
+
 Send an authenticated POST to `/query` with `question`. Omit
 `policy_number` to search all your active policies. Include it to scope the
 search to the number printed in a particular PDF.
